@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Check, ChevronDown, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Empty, PageHeader, Panel, Pick, Sim } from "@/components/common/ui";
-import { incidents } from "@/data/mock/incidents";
 import { getInvestigation } from "@/data/mock/investigations";
 import { useEnvironment } from "@/hooks/use-environment";
 import { usePlayback } from "@/hooks/use-playback";
@@ -15,23 +14,41 @@ import { clock } from "@/lib/format";
 import type { Evidence, Hypothesis, Incident, RecommendedAction } from "@/types";
 
 export function Workspace({ initialId }: { initialId?: string }) {
-  const [id, setId] = useState(incidents.some((i) => i.id === initialId) ? initialId! : incidents[0].id);
-  const incident = incidents.find((i) => i.id === id)!;
+  const { incidents } = useEnvironment();
+  const [picked, setId] = useState(initialId);
+  const incident = incidents.find((i) => i.id === picked) ?? incidents.find((i) => i.status !== "resolved") ?? incidents[0];
+  const id = incident.id;
   return (
     <>
       <PageHeader title="Investigation Center" description="Evidence first, then ranked hypotheses">
         <Sim />
         <Pick label="Incident" value={id} onChange={setId} options={incidents.map((i) => ({ value: i.id, label: `${i.id} · ${i.title}` }))} />
       </PageHeader>
-      <Run key={id} incident={incident} />
+      {incident.investigation === "queued" ? <Queued incident={incident} /> : <Run key={id} incident={incident} />}
     </>
+  );
+}
+
+function Queued({ incident }: { incident: Incident }) {
+  const { setInvestigation, record } = useEnvironment();
+  return (
+    <Panel>
+      <Empty title={`${incident.id} is queued`} hint="The agent has not looked at this incident yet." />
+      <Button className="mx-auto flex" onClick={() => { setInvestigation(incident.id, "running"); record("investigation", "Started investigation", incident.id); }}><Play aria-hidden /> Start investigation</Button>
+    </Panel>
   );
 }
 
 function Run({ incident }: { incident: Incident }) {
   const report = getInvestigation(incident);
   const { steps } = report;
-  const play = usePlayback(steps.length);
+  const { setInvestigation, record } = useEnvironment();
+  const play = usePlayback(steps.length, incident.investigation !== "running");
+  const running = incident.investigation === "running";
+
+  useEffect(() => {
+    if (play.done && running) setInvestigation(incident.id, "awaiting-approval");
+  }, [play.done, running, incident.id, setInvestigation]);
   const visible = steps.slice(0, play.count);
   const found = report.evidence.filter((e) => visible.some((s) => s.evidenceId === e.id));
 
@@ -41,7 +58,7 @@ function Run({ incident }: { incident: Incident }) {
         <div className="flex gap-1">
           {!play.done && <Button variant="ghost" size="sm" onClick={play.toggle}>{play.playing ? <><Pause aria-hidden /> Pause</> : <><Play aria-hidden /> Resume</>}</Button>}
           {!play.done && <Button variant="ghost" size="sm" onClick={play.skip}><SkipForward aria-hidden /> Skip</Button>}
-          <Button variant="outline" size="sm" onClick={play.replay}><RotateCcw aria-hidden /> Replay</Button>
+          <Button variant="outline" size="sm" onClick={() => { play.replay(); record("investigation", "Replayed investigation", incident.id); }}><RotateCcw aria-hidden /> Replay</Button>
         </div>
       }>
         <ol className="grid grid-cols-4 gap-2 lg:grid-cols-8">
@@ -83,7 +100,7 @@ function Run({ incident }: { incident: Incident }) {
           {play.done && (
             <>
               <Panel title="Recommended next steps">
-                <ul className="space-y-3">{report.actions.map((a) => <Action key={a.id} incidentId={incident.id} action={a} />)}</ul>
+                <ul className="space-y-3">{report.actions.map((a) => <Action key={a.id} incidentId={incident.id} resolved={incident.status === "resolved"} action={a} />)}</ul>
               </Panel>
               <Panel title="Unknowns and limitations">
                 <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">{report.unknowns.map((u) => <li key={u}>{u}</li>)}</ul>
@@ -144,7 +161,7 @@ function HypothesisCard({ hypothesis: h, rank, evidence }: { hypothesis: Hypothe
   );
 }
 
-function Action({ incidentId, action }: { incidentId: string; action: RecommendedAction }) {
+function Action({ incidentId, resolved, action }: { incidentId: string; resolved: boolean; action: RecommendedAction }) {
   const { decisions, decide } = useEnvironment();
   const [open, setOpen] = useState(false);
   const key = `${incidentId}:${action.id}`;
@@ -161,6 +178,8 @@ function Action({ incidentId, action }: { incidentId: string; action: Recommende
       </div>
       {action.changesState && (decision
         ? <span className={`text-xs ${decision === "approved" ? "text-success" : "text-destructive"}`}>{decision === "approved" ? "Approved (simulated)" : "Rejected"}</span>
+        : resolved
+        ? <span className="text-xs text-muted-foreground">Incident resolved</span>
         : <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Review</Button>)}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

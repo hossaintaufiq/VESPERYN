@@ -9,7 +9,7 @@ import { Chart } from "@/components/common/charts";
 import { ClientOnly, PageHeader, Panel, Sim, Status } from "@/components/common/ui";
 import { faults } from "@/data/mock/faults";
 import { dependencies } from "@/data/mock/services";
-import { metricSeries } from "@/data/mock/telemetry";
+import { ERROR_SLO, LATENCY_SLO } from "@/data/mock/settings";
 import { useEnvironment } from "@/hooks/use-environment";
 import { useServices } from "@/hooks/use-services";
 import { ms } from "@/lib/format";
@@ -24,17 +24,23 @@ const positions: Record<string, [number, number]> = {
 type ServiceNode = Node<{ service: Service; affected: boolean }, "service">;
 
 function NodeCard({ data: { service: s, affected }, selected }: NodeProps<ServiceNode>) {
-  const usage = (value: number) => (s.kind === "external" ? "n/a" : `${value}%`);
   return (
     <div className={cn("w-52 rounded-lg border bg-card p-3 text-xs", affected && "border-destructive/70", selected && "ring-2 ring-primary")}>
       <Handle type="target" position={Position.Left} />
       <p className="truncate text-sm font-medium">{s.name}</p>
       <Status value={s.health} />
       <dl className="mt-2 grid grid-cols-2 gap-x-3 border-t pt-2 font-mono">
-        {[["lat", ms(s.latencyMs)], ["err", `${s.errorRate}%`], ["cpu", usage(s.cpu)], ["mem", usage(s.memory)]].map(([k, v]) => (
+        {[["lat", ms(s.latencyMs)], ["err", `${s.errorRate}%`]].map(([k, v]) => (
           <div key={k} className="flex justify-between"><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>
         ))}
       </dl>
+      {s.kind !== "external" && ([["cpu", s.cpu], ["mem", s.memory]] as const).map(([k, v]) => (
+        <div key={k} className="mt-1 flex items-center gap-2 font-mono">
+          <span className="w-6 text-muted-foreground">{k}</span>
+          <span className="h-1 flex-1 rounded-full bg-muted"><span className={cn("block h-full rounded-full", v > 85 ? "bg-destructive" : v > 70 ? "bg-warning" : "bg-success")} style={{ width: `${v}%` }} /></span>
+          <span className="w-8 text-right">{v}%</span>
+        </div>
+      ))}
       <Handle type="source" position={Position.Right} />
     </div>
   );
@@ -43,10 +49,11 @@ function NodeCard({ data: { service: s, affected }, selected }: NodeProps<Servic
 const nodeTypes = { service: NodeCard };
 
 export function ServiceMap() {
-  const { activeFault } = useEnvironment();
+  const { pending, incidents, settings } = useEnvironment();
   const [selected, setSelected] = useState("payment-service");
 
-  const shown = useServices();
+  const { services: shown, series } = useServices();
+  const open = incidents.filter((i) => i.status !== "resolved").length;
   const bad = new Set(shown.filter((s) => s.health !== "healthy").map((s) => s.id));
   const nodes: ServiceNode[] = shown.map((s) => ({
     id: s.id, type: "service", position: { x: positions[s.id][0], y: positions[s.id][1] },
@@ -60,7 +67,7 @@ export function ServiceMap() {
 
   return (
     <>
-      <PageHeader title="Service Topology" description={activeFault ? `Scenario active: ${faults[activeFault].name}` : "Red borders and edges mark affected services"}><Sim /></PageHeader>
+      <PageHeader title="Service Topology" description={pending ? `Injecting: ${faults[pending.kind].name}` : open ? `${open} unresolved ${open === 1 ? "incident" : "incidents"}. Red marks affected services.` : "All services healthy"}><Sim /></PageHeader>
       <div className="grid gap-4 xl:grid-cols-[1fr_20rem]">
         <div className="h-[34rem] min-w-0 overflow-hidden rounded-lg border bg-background">
           <ClientOnly height={542}>
@@ -78,8 +85,13 @@ export function ServiceMap() {
               <div key={k} className="rounded-md border py-2"><dt className="text-xs text-muted-foreground">{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
+          <ul className="mt-3 space-y-1 text-xs">
+            {([["Latency", current.latencyMs, settings[LATENCY_SLO], "ms"], ["Error rate", current.errorRate, settings[ERROR_SLO], "%"]] as const).map(([name, value, limit, unit]) => (
+              <li key={name} className={value > Number(limit) ? "text-destructive" : "text-success"}>{name} SLO {value > Number(limit) ? "breached" : "met"} (limit {String(limit)}{unit})</li>
+            ))}
+          </ul>
           <p className="mb-1 mt-4 text-xs text-muted-foreground">p95 latency, last hour</p>
-          <Chart label={`${current.name} latency`} height={140} x="time" data={metricSeries(current, 60)} series={[{ key: "latency", label: "Latency", color: "var(--chart-1)" }]} />
+          <Chart label={`${current.name} latency`} height={140} x="time" data={series(current.id, 60)} series={[{ key: "latency", label: "Latency", color: "var(--chart-1)" }]} />
           <Link href={`/telemetry?service=${current.id}`} className="mt-3 block text-sm text-primary hover:underline">Open telemetry</Link>
         </Panel>
       </div>
