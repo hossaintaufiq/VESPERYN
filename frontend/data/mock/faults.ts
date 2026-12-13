@@ -1,0 +1,148 @@
+import type { FaultKind, Scenario } from "@/types";
+
+export interface FaultProfile extends Scenario {
+  cause: string;
+  signal: string;
+  log: string;
+  trace: string;
+  change: string;
+  alternative: string;
+  against: string;
+  unknown: string;
+  action: string;
+}
+
+export const faults: Record<FaultKind, FaultProfile> = {
+  "db-pool": {
+    kind: "db-pool", name: "Database connection pool exhaustion", serviceId: "payment-service", risk: "high",
+    description: "Holds database connections open until the pool has none left to give.",
+    cause: "Database connection pool exhaustion",
+    signal: "Connection pool utilization reached 98% (baseline 41%).",
+    log: "TimeoutError: could not acquire connection from pool within 3000ms",
+    trace: "Spans wait 3s for a connection before any query starts.",
+    change: "Release 4.12.0 lowered the pool size from 50 to 20.",
+    alternative: "Slow queries are holding connections",
+    against: "Query execution time is within 8% of baseline.",
+    unknown: "Whether traffic growth alone would have exhausted the old pool size.",
+    action: "Restore the pool size and roll back release 4.12.0.",
+  },
+  "slow-dependency": {
+    kind: "slow-dependency", name: "Slow downstream dependency", serviceId: "payment-provider", risk: "medium",
+    description: "Adds delay to responses from an external provider.",
+    cause: "External provider latency",
+    signal: "Provider p95 latency rose from 230ms to 3.8s.",
+    log: "Upstream charge request exceeded 2500ms, retrying (attempt 2/3)",
+    trace: "87% of request time is spent in the provider call.",
+    change: "No internal deployment in the preceding six hours.",
+    alternative: "Retry storm is amplifying load",
+    against: "Latency rose before the retry count did.",
+    unknown: "The provider exposes no internal telemetry.",
+    action: "Tighten the timeout and enable the circuit breaker.",
+  },
+  cpu: {
+    kind: "cpu", name: "CPU saturation", serviceId: "checkout-api", risk: "medium",
+    description: "Runs a busy loop to consume the CPU allowance.",
+    cause: "CPU saturation",
+    signal: "CPU held above 95% for 9 minutes (baseline 38%).",
+    log: "Event loop lag 1240ms exceeds threshold",
+    trace: "Time is spent inside the service, not in downstream calls.",
+    change: "Release 2.8.3 added per-request price recalculation.",
+    alternative: "Traffic surge",
+    against: "Request rate stayed within 6% of normal.",
+    unknown: "No CPU profile was captured during the window.",
+    action: "Roll back release 2.8.3 and capture a CPU profile.",
+  },
+  memory: {
+    kind: "memory", name: "Memory pressure", serviceId: "inventory-service", risk: "medium",
+    description: "Allocates memory that is never released.",
+    cause: "Memory leak",
+    signal: "Memory grew steadily from 44% to 93% over 40 minutes.",
+    log: "GC pause 870ms, heap usage above 90%",
+    trace: "Latency spikes line up with garbage collection pauses.",
+    change: "Release 1.19.0 introduced an in-process stock cache.",
+    alternative: "Legitimate cache warm-up",
+    against: "Growth did not level off after the usual warm-up period.",
+    unknown: "Which object type dominates the heap.",
+    action: "Restart the service, then roll back release 1.19.0.",
+  },
+  "error-burst": {
+    kind: "error-burst", name: "Error burst", serviceId: "api-gateway", risk: "low",
+    description: "Returns errors for a share of requests.",
+    cause: "Malformed client requests after a config change",
+    signal: "5xx rate jumped from 0.4% to 12% within one minute.",
+    log: "ValidationError: missing header x-request-signature",
+    trace: "Failures end at the gateway with no downstream spans.",
+    change: "Gateway validation rules were updated 3 minutes earlier.",
+    alternative: "One faulty client",
+    against: "Errors are spread across many client IDs.",
+    unknown: "How many clients still send the old request shape.",
+    action: "Revert the gateway validation rule.",
+  },
+  crash: {
+    kind: "crash", name: "Service crash", serviceId: "notification-worker", risk: "high",
+    description: "Terminates the service process.",
+    cause: "Process crash loop",
+    signal: "Service restarted 7 times in 10 minutes.",
+    log: "FATAL: unhandled KeyError 'template_id', worker exiting",
+    trace: "Callers receive connection refused.",
+    change: "A new message schema was published 12 minutes earlier.",
+    alternative: "Out-of-memory kill",
+    against: "Memory stayed below 50% at every restart.",
+    unknown: "Whether messages were lost between restarts.",
+    action: "Roll back the message schema and replay the queue.",
+  },
+  queue: {
+    kind: "queue", name: "Queue backlog", serviceId: "notification-worker", risk: "low",
+    description: "Slows consumers so messages pile up.",
+    cause: "Consumer throughput below publish rate",
+    signal: "Queue depth grew from 40 to 18,000 messages.",
+    log: "Consumer lag 614s on topic order.completed",
+    trace: "Processing each message waits on a serialized send call.",
+    change: "Worker concurrency was reduced from 8 to 1.",
+    alternative: "Publish spike",
+    against: "Publish rate matched the usual daily curve.",
+    unknown: "Whether any notifications have expired.",
+    action: "Restore concurrency to 8 and drain the backlog.",
+  },
+  deploy: {
+    kind: "deploy", name: "Deployment regression", serviceId: "checkout-api", risk: "medium",
+    description: "Ships a build with a faulty code path.",
+    cause: "Regression introduced by the latest release",
+    signal: "Error rate rose from 0.3% to 9% two minutes after rollout.",
+    log: "TypeError: cannot read 'currency' of undefined",
+    trace: "All failing spans carry the new service version.",
+    change: "Release 2.9.0 was rolled out at the start of the window.",
+    alternative: "Bad input data",
+    against: "The previous version handles the same requests correctly.",
+    unknown: "Whether partial orders need manual repair.",
+    action: "Roll back to release 2.8.4.",
+  },
+  network: {
+    kind: "network", name: "Network latency", serviceId: "redis", risk: "low",
+    description: "Delays packets between services.",
+    cause: "Network latency on the cache link",
+    signal: "Redis round trip rose from 3ms to 410ms.",
+    log: "Cache GET exceeded 250ms, falling back to database",
+    trace: "Gaps appear between client send and server receive.",
+    change: "No deployment or configuration change found.",
+    alternative: "Redis is overloaded",
+    against: "Redis CPU and command execution time are unchanged.",
+    unknown: "No packet-level data from the network layer.",
+    action: "Move traffic off the affected network path.",
+  },
+  "slow-query": {
+    kind: "slow-query", name: "Slow database query", serviceId: "postgres", risk: "medium",
+    description: "Removes an index so one query scans the whole table.",
+    cause: "Unindexed query on the orders table",
+    signal: "Database p95 query time rose from 12ms to 2.1s.",
+    log: "slow query: SELECT * FROM orders WHERE customer_ref = $1 (2104ms)",
+    trace: "One query accounts for 91% of database time.",
+    change: "A migration dropped an index on orders.customer_ref.",
+    alternative: "Lock contention",
+    against: "No sessions were waiting on locks.",
+    unknown: "Whether other queries depended on the same index.",
+    action: "Recreate the index concurrently.",
+  },
+};
+
+export const scenarios: Scenario[] = Object.values(faults);
