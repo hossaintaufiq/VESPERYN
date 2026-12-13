@@ -9,12 +9,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Empty, PageHeader, Panel, Sim, Status, tone } from "@/components/common/ui";
 import { faults, scenarios } from "@/data/mock/faults";
 import { serviceName } from "@/data/mock/services";
-import { useEnvironment } from "@/hooks/use-environment";
+import { scenarioStages, useEnvironment } from "@/hooks/use-environment";
 import { dateTime } from "@/lib/format";
 import type { FaultKind } from "@/types";
 
 export function ScenarioLab() {
-  const { activeFault, runs, runScenario, reset } = useEnvironment();
+  const { pending, incidents, runs, runScenario, reset } = useEnvironment();
+  const activeFault = runs.find((r) => r.outcome === "active")?.kind;
+  const raised = incidents.find((i) => i.fromScenario && i.status !== "resolved");
   const [selected, setSelected] = useState<FaultKind>("db-pool");
   const [confirm, setConfirm] = useState(false);
   const scenario = faults[selected];
@@ -44,7 +46,19 @@ export function ScenarioLab() {
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Risk level</dt><dd className={`capitalize ${tone(scenario.risk)}`}>{scenario.risk}</dd></div>
           </dl>
           <Button className="w-full" onClick={() => setConfirm(true)} disabled={activeFault === selected}><Play aria-hidden /> {activeFault === selected ? "Running" : "Run scenario"}</Button>
-          {activeFault && <Link href="/topology" className="mt-3 block text-sm text-primary hover:underline">See the effect on the topology</Link>}
+          {pending && (
+            <ol role="status" className="mt-3 space-y-1 text-sm">
+              {scenarioStages.map((stage, i) => (
+                <li key={stage} className={i <= pending.stage ? "text-primary" : "text-muted-foreground"}>{i < pending.stage ? "✓" : i === pending.stage ? "›" : "·"} {stage}</li>
+              ))}
+            </ol>
+          )}
+          {raised && (
+            <div className="mt-3 space-y-1 text-sm">
+              <Link href={`/investigations?incident=${raised.id}`} className="block text-primary hover:underline">Investigate {raised.id}</Link>
+              <Link href="/topology" className="block text-primary hover:underline">See the effect on the topology</Link>
+            </div>
+          )}
         </Panel>
       </div>
 

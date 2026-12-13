@@ -31,6 +31,7 @@ export interface Incident {
   resolvedMinutes?: number;
   status: IncidentStatus;
   investigation: InvestigationStatus;
+  fromScenario?: boolean;
 }
 
 export interface Evidence {
@@ -75,7 +76,7 @@ export interface Investigation {
 }
 
 export interface LogEntry {
-  time: string;
+  at: string;
   level: "INFO" | "WARN" | "ERROR";
   serviceId: string;
   traceId: string;
@@ -92,7 +93,7 @@ export interface Span {
   status: "ok" | "slow" | "error";
 }
 
-export interface Trace { id: string; durationMs: number; spans: Span[] }
+export interface Trace { id: string; at: string; durationMs: number; spans: Span[] }
 
 export interface MetricPoint { time: string; latency: number; errorRate: number; throughput: number }
 

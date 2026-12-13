@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-/** Reveals `total` steps one at a time. */
-export function usePlayback(total: number, interval = 900) {
-  const [count, setCount] = useState(1);
+/** Reveals `total` steps one at a time, or all at once when `finished`. */
+export function usePlayback(total: number, finished = false, interval = 900) {
+  const [count, setCount] = useState(finished ? total : 1);
   const [playing, setPlaying] = useState(true);
   const done = count >= total;
 

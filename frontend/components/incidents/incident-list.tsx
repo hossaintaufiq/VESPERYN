@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Empty, PageHeader, Panel, Pick, Status } from "@/components/common/ui";
-import { incidents } from "@/data/mock/incidents";
 import { serviceName, services } from "@/data/mock/services";
+import { useEnvironment } from "@/hooks/use-environment";
 import { dateTime, hoursAgo } from "@/lib/format";
 
 const all = (label: string, values: string[], name = (v: string) => v.charAt(0).toUpperCase() + v.slice(1)) =>
@@ -15,6 +15,7 @@ const all = (label: string, values: string[], name = (v: string) => v.charAt(0).
 const initial = { query: "", severity: "all", status: "all", service: "all", range: "all" };
 
 export function IncidentList() {
+  const { incidents } = useEnvironment();
   const [f, setF] = useState(initial);
   const set = (key: keyof typeof initial) => (value: string) => setF((s) => ({ ...s, [key]: value }));
   const rows = incidents.filter((i) =>

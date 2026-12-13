@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chart } from "@/components/common/charts";
-import { PageHeader, Panel, Pick, Sim } from "@/components/common/ui";
+import { Empty, PageHeader, Panel, Pick, Sim } from "@/components/common/ui";
 import { serviceName, services } from "@/data/mock/services";
-import { logs, metricSeries, traces } from "@/data/mock/telemetry";
+import { logsBetween, now, traceFor } from "@/data/mock/telemetry";
+import { useEnvironment } from "@/hooks/use-environment";
 import { useServices } from "@/hooks/use-services";
 import { LogViewer } from "./log-viewer";
 import { TraceWaterfall } from "./trace-waterfall";
@@ -16,15 +17,29 @@ export function Explorer({ initialService = "all" }: { initialService?: string }
   const [minutes, setMinutes] = useState("15");
   const [level, setLevel] = useState("all");
   const [query, setQuery] = useState("");
-  const live = useServices();
-  const serviceId = service === "all" ? "payment-service" : service;
-  const series = metricSeries(live.find((s) => s.id === serviceId) ?? live[0], Number(minutes));
-  // Seed logs are 11 seconds apart, newest first.
-  const entries = logs.slice(0, Math.ceil((Number(minutes) * 60) / 11)).filter((l) =>
+  const [traceQuery, setTraceQuery] = useState("");
+  const [outcome, setOutcome] = useState("all");
+  const { incidents } = useEnvironment();
+  const { services: current, series: seriesFor } = useServices();
+
+  const from = now - Number(minutes) * 60_000;
+  const serviceId = service === "all" ? (current.find((s) => s.health === "down")?.id ?? "api-gateway") : service;
+  const series = seriesFor(serviceId, Number(minutes));
+  const entries = logsBetween(incidents, from, now).filter((l) =>
     (service === "all" || l.serviceId === service) &&
     (level === "all" || l.level === level) &&
     `${l.message} ${l.traceId}`.toLowerCase().includes(query.toLowerCase()));
-  const matching = traces.filter((t) => service === "all" || t.spans.some((s) => s.serviceId === service));
+
+  // Six sample requests spread across the selected window.
+  const open = incidents.filter((i) => i.status !== "resolved");
+  const traces = Array.from({ length: 6 }, (_, i) => {
+    const at = now - Math.round(((i + 0.5) * (now - from)) / 6);
+    const target = service !== "all" ? service : (open[i % Math.max(open.length, 1)]?.serviceId ?? services[i].id);
+    const incident = i % 2 === 0 || service === "all" ? open.find((x) => x.serviceId === target && Date.parse(x.detectedAt) <= at) : undefined;
+    return traceFor(target, at, incident);
+  }).filter((t) =>
+    (outcome === "all" || t.spans.some((s) => s.status === "error")) &&
+    `${t.id} ${t.spans.map((s) => serviceName(s.serviceId)).join(" ")}`.toLowerCase().includes(traceQuery.toLowerCase()));
 
   return (
     <>
@@ -43,7 +58,7 @@ export function Explorer({ initialService = "all" }: { initialService?: string }
           <div className="flex flex-wrap gap-2 pt-2">
             <Input className="w-full sm:w-72" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search message or trace ID" aria-label="Search logs" />
             <Pick label="Level" value={level} onChange={setLevel} options={["all", "ERROR", "WARN", "INFO"].map((v) => ({ value: v, label: v === "all" ? "All levels" : v }))} />
-            <span className="self-center text-xs text-muted-foreground">{entries.length} lines</span>
+            <span className="self-center text-xs text-muted-foreground" data-testid="line-count">{entries.length} lines</span>
           </div>
           <LogViewer entries={entries} />
         </TabsContent>
@@ -56,8 +71,12 @@ export function Explorer({ initialService = "all" }: { initialService?: string }
           </div>
         </TabsContent>
         <TabsContent value="traces" className="space-y-3">
-          {matching.map((t) => <TraceWaterfall key={t.id} trace={t} />)}
-          {!matching.length && <p className="py-8 text-center text-sm text-muted-foreground">No sample trace includes this service.</p>}
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Input className="w-full sm:w-72" value={traceQuery} onChange={(e) => setTraceQuery(e.target.value)} placeholder="Search trace ID or service" aria-label="Search traces" />
+            <Pick label="Outcome" value={outcome} onChange={setOutcome} options={[{ value: "all", label: "All traces" }, { value: "error", label: "Failed only" }]} />
+          </div>
+          {traces.map((t) => <TraceWaterfall key={`${t.id}-${t.at}`} trace={t} />)}
+          {!traces.length && <Empty title="No traces match" hint="Change the search, outcome or service." />}
         </TabsContent>
       </Tabs>
     </>

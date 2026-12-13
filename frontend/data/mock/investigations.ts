@@ -10,7 +10,7 @@ export function getInvestigation(incident: Incident): Investigation {
 
   return {
     incidentId: incident.id,
-    summary: `${f.cause} in ${service} is the leading explanation. ${f.signal} The timing is consistent, but this is a correlation until the fix is verified.`,
+    summary: `${f.cause}, affecting ${service}, is the leading explanation. ${f.signal} The timing is consistent, but this is a correlation until the fix is verified.`,
     impact: affected.length > 1 ? `${affected.length} services affected: ${affected.join(", ")}.` : `Contained to ${service}.`,
     steps: [
       { offset: 1, stage: "Intake", message: "Incident received." },

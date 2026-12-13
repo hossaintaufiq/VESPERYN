@@ -12,8 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Empty, Pick, Sim, Status } from "@/components/common/ui";
-import { incidents } from "@/data/mock/incidents";
 import { services } from "@/data/mock/services";
+import { useEnvironment } from "@/hooks/use-environment";
 import { useServices } from "@/hooks/use-services";
 import { Logo } from "./logo";
 import { nav } from "./nav";
@@ -37,15 +37,16 @@ function NavLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?:
   );
 }
 
-const index = [
+const pages = [
   ...nav.map((n) => ({ href: n.href, label: n.label, kind: "Page" })),
-  ...incidents.map((i) => ({ href: `/incidents/${i.id}`, label: `${i.id} ${i.title}`, kind: "Incident" })),
   ...services.map((s) => ({ href: `/telemetry?service=${s.id}`, label: s.name, kind: "Service" })),
 ];
 
 function SearchDialog() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const { incidents } = useEnvironment();
+  const index = [...pages, ...incidents.map((i) => ({ href: `/incidents/${i.id}`, label: `${i.id} ${i.title}`, kind: "Incident" }))];
   const results = index.filter((r) => r.label.toLowerCase().includes(query.toLowerCase())).slice(0, 8);
   return (
     <>
@@ -79,8 +80,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [env, setEnv] = useState("LOCAL");
+  const { incidents } = useEnvironment();
   const open = incidents.filter((i) => i.status !== "resolved");
-  const current = useServices();
+  const { services: current } = useServices();
   const unhealthy = current.filter((s) => s.health !== "healthy").length;
 
   return (
@@ -118,11 +120,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <SearchDialog />
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Notifications, ${open.length} open incidents`} />}>
-                  <span className="relative"><Bell aria-hidden className="size-4" /><span aria-hidden className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-destructive" /></span>
+                  <span className="relative"><Bell aria-hidden className="size-4" />{open.length > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-destructive" />}</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-72">
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel>Open incidents</DropdownMenuLabel>
+                    <DropdownMenuLabel>{open.length ? "Open incidents" : "No open incidents"}</DropdownMenuLabel>
                     {open.map((i) => (
                       <DropdownMenuItem key={i.id} onClick={() => router.push(`/incidents/${i.id}`)} className="flex-col items-start">
                         <span>{i.title}</span>

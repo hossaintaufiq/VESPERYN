@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Panel, Status } from "@/components/common/ui";
 import { serviceName } from "@/data/mock/services";
-import { ms } from "@/lib/format";
+import { clock, ms } from "@/lib/format";
 import type { Trace } from "@/types";
 
 const bar = { ok: "bg-primary", slow: "bg-warning", error: "bg-destructive" };
@@ -13,7 +13,7 @@ export function TraceWaterfall({ trace }: { trace: Trace }) {
   const [selected, setSelected] = useState<string | null>(null);
   const span = trace.spans.find((s) => s.id === selected);
   return (
-    <Panel title={`Trace ${trace.id}`} hint={`${trace.spans.length} spans · ${ms(trace.durationMs)}`}>
+    <Panel title={`Trace ${trace.id}`} hint={`${clock(trace.at)} · ${trace.spans.length} spans · ${ms(trace.durationMs)}`}>
       <div className="overflow-x-auto">
         <ul className="min-w-[560px]">
           {trace.spans.map((s) => (

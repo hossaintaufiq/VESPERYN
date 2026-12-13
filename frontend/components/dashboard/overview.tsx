@@ -6,9 +6,9 @@ import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Chart } from "@/components/common/charts";
 import { PageHeader, Panel, Pick, Stat, Status } from "@/components/common/ui";
-import { incidents } from "@/data/mock/incidents";
 import { getInvestigation } from "@/data/mock/investigations";
-import { auditEvents, overview } from "@/data/mock/platform";
+import { overview } from "@/data/mock/platform";
+import { useEnvironment } from "@/hooks/use-environment";
 import { useServices } from "@/hooks/use-services";
 import { clock, dateTime } from "@/lib/format";
 import { LiveFeed } from "./live-feed";
@@ -17,24 +17,36 @@ const healthBar = { healthy: "bg-success", degraded: "bg-warning", down: "bg-des
 
 export function Overview() {
   const [range, setRange] = useState("7");
-  const services = useServices();
+  const { services } = useServices();
+  const { incidents, audit } = useEnvironment();
   const active = incidents.filter((i) => i.status !== "resolved");
-  const top = active[0];
-  const report = getInvestigation(top);
+  const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+  const top = [...active].sort((a, b) => rank[a.severity] - rank[b.severity] || b.detectedAt.localeCompare(a.detectedAt))[0];
   const counts = (["healthy", "degraded", "down"] as const).map((h) => ({ h, n: services.filter((s) => s.health === h).length }));
 
   return (
     <>
       <PageHeader title="Overview" description="Observe. Investigate. Understand. Resolve." />
 
-      <section aria-label="Priority incident" className="relative overflow-hidden rounded-lg border border-destructive/30 bg-card">
+      <section aria-label="Priority incident" className={`relative overflow-hidden rounded-lg border bg-card ${top ? "border-destructive/30" : "border-success/30"}`}>
         {/* Optional local art; the panel reads fine without it. */}
         <div aria-hidden className="absolute inset-y-0 right-0 hidden w-2/5 bg-cover bg-center opacity-50 [mask-image:linear-gradient(to_right,transparent,black)] md:block" style={{ backgroundImage: "url(/brand/owl.jpg)" }} />
         <div className="relative space-y-2 p-5 md:max-w-[62%]">
-          <div className="flex flex-wrap items-center gap-3"><Status value={top.severity} /><span className="font-mono text-xs text-muted-foreground">{top.id} · {dateTime(top.detectedAt)}</span></div>
-          <h2 className="text-lg font-semibold">{top.title}</h2>
-          <p className="text-sm text-muted-foreground">{report.summary}</p>
-          <Link href={`/investigations?incident=${top.id}`} className={buttonVariants({ size: "lg" })}>Open investigation <ArrowRight aria-hidden /></Link>
+          {top ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3"><Status value={top.severity} /><span className="font-mono text-xs text-muted-foreground">{top.id} · {dateTime(top.detectedAt)}</span></div>
+              <h2 className="text-lg font-semibold">{top.title}</h2>
+              <p className="text-sm text-muted-foreground">{getInvestigation(top).summary}</p>
+              <Link href={`/investigations?incident=${top.id}`} className={buttonVariants({ size: "lg" })}>Open investigation <ArrowRight aria-hidden /></Link>
+            </>
+          ) : (
+            <>
+              <Status value="healthy" />
+              <h2 className="text-lg font-semibold">All clear</h2>
+              <p className="text-sm text-muted-foreground">No unresolved incidents. Inject a fault to watch Vesperyn respond.</p>
+              <Link href="/scenarios" className={buttonVariants({ size: "lg" })}>Open Scenario Lab <ArrowRight aria-hidden /></Link>
+            </>
+          )}
         </div>
       </section>
 
@@ -79,7 +91,7 @@ export function Overview() {
         </Panel>
         <Panel title="Investigation activity" action={<Link href="/audit" className="text-xs text-primary hover:underline">Audit log</Link>}>
           <ul className="divide-y">
-            {auditEvents.slice(0, 6).map((e) => (
+            {audit.slice(0, 6).map((e) => (
               <li key={e.id} className="flex items-center gap-3 py-2 text-sm">
                 <span className="font-mono text-xs text-muted-foreground">{clock(e.time)}</span>
                 <span className="flex-1 truncate">{e.action} <span className="text-muted-foreground">· {e.resource}</span></span>

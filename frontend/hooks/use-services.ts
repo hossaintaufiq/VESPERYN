@@ -1,19 +1,27 @@
 "use client";
 
 import { faults } from "@/data/mock/faults";
-import { blastRadius, services } from "@/data/mock/services";
+import { applyFaults, services } from "@/data/mock/services";
+import { metricSeries, now } from "@/data/mock/telemetry";
 import { useEnvironment } from "@/hooks/use-environment";
-import type { Service } from "@/types";
+import type { Incident } from "@/types";
 
-/** Seed service state, or the effect of the running scenario in its place. */
-export function useServices(): Service[] {
-  const { activeFault } = useEnvironment();
-  if (!activeFault) return services;
-  const origin = faults[activeFault].serviceId;
-  const affected = new Set(blastRadius(origin));
-  return services.map((s): Service => {
-    if (s.id === origin) return { ...s, health: "down", errorRate: 16.4, latencyMs: Math.max(s.latencyMs, 3200) };
-    if (affected.has(s.id)) return { ...s, health: "degraded", errorRate: 5.8, latencyMs: Math.max(s.latencyMs, 900) };
-    return { ...s, health: "healthy", errorRate: Math.min(s.errorRate, 0.6), latencyMs: Math.min(s.latencyMs, 240) };
-  });
+/** Current service health, derived from unresolved incidents and any scenario in flight. */
+export function useServices() {
+  const { incidents, pending } = useEnvironment();
+  const open = incidents.filter((i) => i.status !== "resolved");
+  const inFlight = pending && pending.stage > 0
+    ? [{ serviceId: faults[pending.kind].serviceId, severity: "critical" as const, kind: pending.kind }]
+    : [];
+  const current = applyFaults([...open, ...inFlight]);
+
+  const series = (serviceId: string, minutes: number) => {
+    const base = services.find((s) => s.id === serviceId) ?? services[0];
+    const live = current.find((s) => s.id === base.id)!;
+    const started = open.filter((i: Incident) => i.serviceId === base.id).map((i) => Date.parse(i.detectedAt));
+    const onset = started.length ? Math.min(...started) : now - 8 * 60_000;
+    return metricSeries({ base, peak: live.health === "healthy" ? null : live, onset, end: now, minutes });
+  };
+
+  return { services: current, series };
 }
