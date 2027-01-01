@@ -103,6 +103,7 @@ Results, including failures, will be published here once the benchmark runs.
 
 ## Documentation
 
+- [Full project plan](docs/project-plan.md)
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
 - [Evaluation method](docs/ai-evaluation.md)
