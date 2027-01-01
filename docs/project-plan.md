@@ -40,8 +40,8 @@ flowchart TD
 VESPERYN/
   frontend/        built: Next.js app
   docs/            built: design and plan
-  backend/         proposed
-    app/ingestion, detection, correlation, agent, knowledge, remediation
+  backend/         skeleton only: placeholder files
+    app/ingestion, detection, correlation, agent, knowledge, remediation, api
     tests/
   demo-services/   proposed: services that emit telemetry and accept faults
   benchmark/       proposed: scenarios, rules baseline, results
