@@ -3,7 +3,7 @@
 VESPERYN investigates production incidents: it correlates logs, metrics and traces,
 ranks probable root causes with evidence, and proposes fixes a human must approve.
 
-Status: proposed. Nothing here is built yet.
+Status: the backend described here is proposed and not built. The frontend exists and runs on mock data.
 
 ## Flow
 
