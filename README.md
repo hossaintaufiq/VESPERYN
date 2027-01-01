@@ -9,7 +9,8 @@ Vesperyn is designed to correlate logs, metrics and traces, rank probable root c
 with the evidence for and against each, and propose a fix that a human must approve.
 
 > **Project status:** the frontend is complete and runs on simulated data.
-> The backend is designed and is the next phase. No accuracy has been measured yet.
+> The backend is designed, and so far only its folder and file skeleton exists.
+> No accuracy has been measured yet.
 
 ![Overview dashboard](docs/screenshots/overview.png)
 
@@ -88,6 +89,27 @@ Prometheus, Loki, Tempo, Qdrant and PostgreSQL form a later full profile.
 | Benchmark | 50 reproducible scenarios, rules baseline, published results | Planned |
 | Knowledge and remediation | Past incidents, runbooks, approval-gated actions | Planned |
 | Live data | The frontend reads the FastAPI backend | Planned |
+
+## Backend skeleton
+
+The files in `backend/` only print a hello message. They mark where each part will go.
+
+| Folder in `backend/app/` | Will hold |
+|---|---|
+| `ingestion/` | Receiving, redacting and storing telemetry |
+| `detection/` | Baselines, checks and incident creation |
+| `correlation/` | Dependency graph and event linking |
+| `agent/` | Investigation loop, tools, model access and report |
+| `knowledge/` | Past incidents and runbooks |
+| `remediation/` | Actions and human approval |
+| `api/` | Endpoints for the frontend |
+
+Run any file with Python from inside `backend/`:
+
+```bash
+cd backend
+python -m app.main
+```
 
 ## Evaluation targets
 
